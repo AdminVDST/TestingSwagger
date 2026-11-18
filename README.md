@@ -12,7 +12,7 @@ docker compose up --build -d
 
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
-- PostgreSQL: `localhost:5433` (внутри Docker-сети — `db:5432`), БД `app_db`, пользователь/пароль `app`/`app` (тестовые)
+- PostgreSQL: `localhost:5434` (внутри Docker-сети — `db:5432`), БД `app_db`, пользователь/пароль `app`/`app` (тестовые)
 
 Первая сборка образа API скачивает зависимости из PyPI и может занять несколько минут
 при медленной сети; повторные сборки используют кэш.
@@ -20,7 +20,7 @@ docker compose up --build -d
 Контейнер `api` при старте сам выполняет `alembic upgrade head`
 (миграция `0001` — схема, `0002` — мок-данные) и запускает uvicorn.
 
-Если порты заняты: `DB_PORT=5434 API_PORT=8001 docker compose up --build -d`.
+Если порты заняты: `DB_PORT=5435 API_PORT=8001 docker compose up --build -d`.
 
 Сбросить БД к исходным данным:
 
