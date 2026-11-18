@@ -1,0 +1,22 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: testing-swagger-db
+    ports:
+      # 5433 на хосте: 5432 часто занят локально установленной PostgreSQL.
+      - "${DB_PORT:-5433}:5432"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: testing-swagger-api
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:app@db:5432/app_db
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
