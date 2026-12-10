@@ -29,6 +29,16 @@ docker compose down
 docker compose up -d
 ```
 
+## Запуск на учебной ВМ
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```
+
+Production-override отключает публикацию порта PostgreSQL, включает автозапуск
+контейнеров, постоянный том БД и ротацию логов. API доступен на порту 8000;
+в группе безопасности ВМ необходимо разрешить входящий TCP на этот порт.
+
 ## Автотесты
 
 Тесты ходят в настоящую PostgreSQL; каждый тест откатывает свою транзакцию,
@@ -69,6 +79,7 @@ docker compose run --rm api pytest
 Dockerfile           # PostgreSQL 16
 Dockerfile.api       # образ API
 docker-compose.yml
+docker-compose.prod.yml  # автозапуск, постоянный том БД, закрытый порт PostgreSQL
 alembic/             # миграции: 0001 схема, 0002 мок-данные
 app/
   main.py            # FastAPI-приложение
