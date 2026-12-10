@@ -1,5 +1,9 @@
 from decimal import Decimal
 
+import pytest
+
+from app.models import Order
+
 NEW_PRODUCT = {
     "name": "Игровая мышь Swift",
     "description": "Проводная мышь",
@@ -50,14 +54,17 @@ def test_create_product(client):
     assert client.get(f"/products/{created['id']}").json()["name"] == NEW_PRODUCT["name"]
 
 
-def test_create_product_unknown_category(client):
-    resp = client.post("/products", json={**NEW_PRODUCT, "category_id": 999})
-    assert resp.status_code == 400
-
-
-def test_create_product_validation(client):
-    assert client.post("/products", json={**NEW_PRODUCT, "price": "-1"}).status_code == 422
-    assert client.post("/products", json={"name": "без цены"}).status_code == 422
+@pytest.mark.parametrize(
+    ("payload", "expected_status"),
+    [
+        ({**NEW_PRODUCT, "category_id": 999}, 400),
+        ({**NEW_PRODUCT, "price": "-1"}, 422),
+        ({"name": "без цены"}, 422),
+    ],
+    ids=["unknown_category", "negative_price", "missing_fields"],
+)
+def test_create_product_rejected(client, payload, expected_status):
+    assert client.post("/products", json=payload).status_code == expected_status
 
 
 # 4. Полное обновление (PUT)
@@ -76,16 +83,21 @@ def test_replace_product_not_found(client):
 
 
 # 5. Частичное обновление (PATCH)
-def test_patch_product(client):
-    resp = client.patch("/products/3", json={"stock": 7})
+@pytest.mark.parametrize(
+    ("payload", "field"),
+    [({"stock": 7}, "stock"), ({"category_id": 2}, "category_id")],
+)
+def test_patch_product(client, payload, field):
+    resp = client.patch("/products/3", json=payload)
     assert resp.status_code == 200
     body = resp.json()
-    assert body["stock"] == 7
+    assert body[field] == payload[field]
     assert body["name"] == "Беспроводные наушники"  # остальные поля не изменились
 
 
-def test_patch_product_null_required_field(client):
-    assert client.patch("/products/3", json={"name": None}).status_code == 422
+@pytest.mark.parametrize("field", ["name", "price", "stock", "category_id"])
+def test_patch_product_null_required_field(client, field):
+    assert client.patch("/products/3", json={field: None}).status_code == 422
 
 
 # 6. Удаление
@@ -95,32 +107,30 @@ def test_delete_product(client):
     assert client.get(f"/products/{product_id}").status_code == 404
 
 
-def test_delete_product_used_in_orders(client):
-    assert client.delete("/products/1").status_code == 409
-    assert client.get("/products/1").status_code == 200
-
-
-def test_delete_product_not_found(client):
-    assert client.delete("/products/9999").status_code == 404
+@pytest.mark.parametrize(
+    ("product_id", "delete_status", "get_status"),
+    [(1, 409, 200), (9999, 404, 404)],
+    ids=["used_in_order", "not_found"],
+)
+def test_delete_product_rejected(client, product_id, delete_status, get_status):
+    assert client.delete(f"/products/{product_id}").status_code == delete_status
+    assert client.get(f"/products/{product_id}").status_code == get_status
 
 
 # 7. Поиск и фильтрация
-def test_search_by_name_case_insensitive(client):
-    found = client.get("/products/search", params={"q": "НАУШНИКИ"}).json()
-    assert [p["id"] for p in found] == [3]
-
-
-def test_search_by_price_range(client):
-    found = client.get("/products/search", params={"min_price": 1000, "max_price": 2000}).json()
-    assert [p["id"] for p in found] == [7, 13, 15]
-
-
-def test_search_combined_filters(client):
-    found = client.get("/products/search", params={"category_id": 4, "in_stock": "true"}).json()
-    assert [p["id"] for p in found] == [11, 12, 14, 15]
-
-    out_of_stock = client.get("/products/search", params={"in_stock": "false"}).json()
-    assert [p["id"] for p in out_of_stock] == [4, 13]
+@pytest.mark.parametrize(
+    ("params", "expected_ids"),
+    [
+        ({"q": "НАУШНИКИ"}, [3]),
+        ({"min_price": 1000, "max_price": 2000}, [7, 13, 15]),
+        ({"category_id": 4, "in_stock": "true"}, [11, 12, 14, 15]),
+        ({"in_stock": "false"}, [4, 13]),
+    ],
+    ids=["case_insensitive_name", "price_range", "combined_filters", "out_of_stock"],
+)
+def test_search_products(client, params, expected_ids):
+    found = client.get("/products/search", params=params).json()
+    assert [p["id"] for p in found] == expected_ids
 
 
 def test_search_invalid_price_range(client):
@@ -129,14 +139,17 @@ def test_search_invalid_price_range(client):
 
 
 # 8. Сортировка
-def test_sorted_by_price_desc(client):
-    found = client.get("/products/sorted", params={"sort_by": "price", "order": "desc", "limit": 3}).json()
-    assert [p["id"] for p in found] == [2, 1, 11]
-
-
-def test_sorted_by_price_asc(client):
-    found = client.get("/products/sorted", params={"sort_by": "price", "limit": 2}).json()
-    assert [p["id"] for p in found] == [5, 8]
+@pytest.mark.parametrize(
+    ("params", "expected_ids"),
+    [
+        ({"sort_by": "price", "order": "desc", "limit": 3}, [2, 1, 11]),
+        ({"sort_by": "price", "limit": 2}, [5, 8]),
+    ],
+    ids=["descending", "ascending"],
+)
+def test_sorted_products(client, params, expected_ids):
+    found = client.get("/products/sorted", params=params).json()
+    assert [p["id"] for p in found] == expected_ids
 
 
 def test_sorted_invalid_field(client):
@@ -158,6 +171,19 @@ def test_order_details(client):
 
 def test_order_details_not_found(client):
     assert client.get("/orders/9999").status_code == 404
+
+
+def test_empty_order_details(client, db_session):
+    order = Order(user_id=6, status="new")
+    db_session.add(order)
+    db_session.commit()
+
+    resp = client.get(f"/orders/{order.id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["items"] == []
+    assert body["items_count"] == 0
+    assert Decimal(body["total"]) == Decimal("0.00")
 
 
 # 10. Агрегация
